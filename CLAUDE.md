@@ -56,6 +56,11 @@ The brand CSS (type, cream tiles, warm dialogs) and the `corujeira:<name>` icon 
 
 - One row per zone: tap the round icon to switch, drag or tap across the row to set brightness (fill shows the level in the light's colour), dropdown chips (native selects) for each input_select, long-press for the zone pop-up. Replaced the four Bubble zone buttons on 19 Oct 2026.
 
+### Lamps (per-lamp colour)
+
+- `corujeira-lamps-card`: one block per lamp. Top strip is the dimmer (tap icon to switch), then one-tap colour swatches, then optional effect pills. Replaced the Yurt pop-up's pendant tile grid and the Dial Lamp's 230-item effect dropdown on 8 Dec 2026 (Eska: colours should be one tap, far fewer features).
+- Swatches call `light.turn_on` directly (not `script.apply_zone_colour`) so `automation.yurt_manual_lamp_changes` sees a user call and updates the lamp's effect base. PALETTE must match the script's palette.
+
 ### Air
 
 - Compact verdict tile plus a detail mode for a pop-up. Bands are in the card; keep thresholds there in sync with any doc changes.
