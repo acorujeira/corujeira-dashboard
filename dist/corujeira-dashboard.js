@@ -1,6 +1,6 @@
-/* A Corujeira dashboard cards v1.33.0. Built from cards/ by scripts/build.mjs; edit the files in cards/, not this one.
+/* A Corujeira dashboard cards v1.34.0. Built from cards/ by scripts/build.mjs; edit the files in cards/, not this one.
    Contains: corujeira-air-card, corujeira-fire-card, corujeira-flow-card, corujeira-forecast-card, corujeira-hoot-card, corujeira-lamps-card, corujeira-meteogram-card, corujeira-mirror-strategy, corujeira-silo-card, corujeira-since-card, corujeira-span-card, corujeira-zones-card. */
-console.info("%c A CORUJEIRA %c dashboard cards v1.33.0 ", "background:#2E8B57;color:#fff;font-weight:700", "background:#E8E2D6;color:#343A40");
+console.info("%c A CORUJEIRA %c dashboard cards v1.34.0 ", "background:#2E8B57;color:#fff;font-weight:700", "background:#E8E2D6;color:#343A40");
 
 // ---- corujeira-air-card.js
 /* A Corujeira air card: indoor air as one verdict in plain words. Data only, no advice (Eska, 24 Nov 2026: too hand-holdy).
@@ -1240,7 +1240,8 @@ if (!window.customCards.find(c => c.type === "corujeira-hoot-card"))
      presets: [names]                 (buttons on top; each runs preset_script with { preset: name })
      preset_script: script.x          (required with presets)
      preset_colors: { name: css }     (button tint per preset)
-     plan:                            (optional floor plan; then only the tapped lamp's controls show)
+     plan:                            (optional floor plan; tapping a lamp opens a radial menu over it:
+                                       centre switches it, the arc dims it, the outer ring sets its colour)
        viewbox: "x y w h"             (in the same units as the shapes and lamp x/y)
        shapes: [{ d, fill, stroke, label, lx, ly }]   (SVG paths, e.g. building outlines)
        lines: "d"                     (thin dashed detail, e.g. rafters)
@@ -1327,6 +1328,13 @@ class CorujeiraLampsCard extends HTMLElement {
         .plan { display:block; width:100%; margin:4px 0 2px; touch-action:manipulation; }
         .plan .dot { cursor:pointer; }
         .plan text { font-family:inherit; pointer-events:none; }
+        .planwrap { position:relative; }
+        .radial { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+          background:color-mix(in srgb, var(--card-background-color, #fff) 88%, transparent); border-radius:14px; }
+        .radial svg { width:min(280px, 92%); height:auto; touch-action:none; user-select:none; -webkit-user-select:none; }
+        .radial svg text { font-family:inherit; pointer-events:none; }
+        .radial .petal, .radial .hub { cursor:pointer; }
+        .radial .pills { padding:0; justify-content:center; max-width:92%; }
       </style>
       <ha-card>${c.title ? `<div class="title">${esc(c.title)}</div>` : ""}<div class="lamps"></div></ha-card>`;
     this._built = true;
@@ -1357,9 +1365,9 @@ class CorujeiraLampsCard extends HTMLElement {
     }
     let lamps = c.lamps;
     if (c.plan) {
-      if (!lamps.find(l => l.entity === this._sel)) this._sel = lamps[0].entity;
+      if (this._open && !lamps.find(l => l.entity === this._open)) this._open = null;
       wrap.appendChild(this._plan());
-      lamps = lamps.filter(l => l.entity === this._sel);
+      lamps = [];
     }
     lamps.forEach(l => {
       const st = h.states[l.entity];
@@ -1398,15 +1406,78 @@ class CorujeiraLampsCard extends HTMLElement {
       const st = h.states[l.entity], a = (st && st.attributes) || {}, on = st && st.state === "on";
       const fill = on && Array.isArray(a.rgb_color) ? `rgb(${a.rgb_color.join(",")})` : "var(--card-background-color, #fff)";
       const glow = on ? `<circle cx="${l.x}" cy="${l.y}" r="${r * (1.6 + (a.brightness || 255) / 255)}" fill="${fill}" opacity=".28"/>` : "";
-      const sel = l.entity === this._sel;
+      const sel = l.entity === this._open;
       const name = l.short || l.name || a.friendly_name || l.entity;
       return `<g class="dot" data-e="${esc(l.entity)}">${glow}<circle cx="${l.x}" cy="${l.y}" r="${r * 2.2}" fill="transparent"/>
         <circle cx="${l.x}" cy="${l.y}" r="${r}" fill="${fill}" stroke="${sel ? "var(--primary-text-color, #343A40)" : "rgba(52,58,64,.55)"}" stroke-width="${sel ? fs / 3.5 : fs / 8}"${!st || st.state === "unavailable" ? ' stroke-dasharray="0.08 0.08"' : ""}/>
         <text x="${l.x}" y="${+l.y + r + fs * 1.15}" font-size="${fs}" text-anchor="middle" fill="var(--primary-text-color)" font-weight="${sel ? 700 : 400}">${esc(name)}</text></g>`;
     }).join("");
     const box = document.createElement("div");
+    box.className = "planwrap";
     box.innerHTML = `<svg class="plan" viewBox="${esc(p.viewbox)}" role="img" aria-label="Lamp plan">${shapes}${lines}${dots}</svg>`;
-    box.querySelectorAll(".dot").forEach(g => g.addEventListener("click", () => { this._sel = g.dataset.e; this._render(); }));
+    box.querySelectorAll(".dot").forEach(g => g.addEventListener("click", () => { this._open = g.dataset.e; this._render(); }));
+    const open = this._c.lamps.find(l => l.entity === this._open);
+    if (open) box.appendChild(this._radial(open));
+    return box;
+  }
+
+  // Radial menu for one lamp: hub = switch, 270-degree arc = brightness (drag round it), outer ring = colours.
+  _radial(l) {
+    const h = this._hass, st = h.states[l.entity], a = (st && st.attributes) || {}, on = st && st.state === "on";
+    const pct = on ? (a.brightness != null ? Math.round(a.brightness / 2.55) : 100) : 0;
+    const lc = on && Array.isArray(a.rgb_color) ? `rgb(${a.rgb_color.join(",")})` : "#A8662F";
+    const name = l.name || a.friendly_name || l.entity;
+    const C = 130, RA = 76, RP = 112, SW = 18, A0 = -135, SPAN = 270;
+    const pt = (deg, r) => { const t = deg * Math.PI / 180; return [C + r * Math.sin(t), C - r * Math.cos(t)]; };
+    const arc = (d0, d1, r) => { const [x0, y0] = pt(d0, r), [x1, y1] = pt(d1, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+    const names = (l.colors === false ? [] : (Array.isArray(l.colors) ? l.colors : this._c.colors)).filter(n => this._c.palette[n]);
+    const petals = names.map((n, i) => {
+      const [x, y] = pt(i * 360 / names.length, RP), cur = on && this._current(n, a);
+      return `<g class="petal" data-c="${esc(n)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="21" fill="transparent"/>
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="15" fill="${swatchCss(this._c.palette[n])}" stroke="${cur ? "var(--primary-text-color, #343A40)" : "rgba(52,58,64,.2)"}" stroke-width="${cur ? 3 : 1}"><title>${esc(n)}</title></circle></g>`;
+    }).join("");
+    const fx = (l.effects || []).map(e =>
+      `<button class="pill${on && a.effect === e ? " sel" : ""}" data-e="${esc(e)}">${esc((l.effect_labels || {})[e] || e)}</button>`).join("");
+    const box = document.createElement("div");
+    box.className = "radial";
+    box.style.setProperty("--lc", lc);
+    box.innerHTML = `<svg viewBox="0 0 260 260" role="group" aria-label="${esc(name)} controls">
+        <path d="${arc(A0, A0 + SPAN, RA)}" fill="none" stroke="rgba(52,58,64,.12)" stroke-width="${SW}" stroke-linecap="round"/>
+        <path class="lvl" d="${pct > 0 ? arc(A0, A0 + SPAN * pct / 100, RA) : ""}" fill="none" stroke="${lc}" stroke-width="${SW}" stroke-linecap="round"/>
+        <circle class="knob" cx="${pt(A0 + SPAN * pct / 100, RA)[0].toFixed(1)}" cy="${pt(A0 + SPAN * pct / 100, RA)[1].toFixed(1)}" r="${SW / 2 + 3}" fill="var(--card-background-color, #fff)" stroke="${lc}" stroke-width="3"/>
+        ${petals}
+        <g class="hub"><circle cx="${C}" cy="${C}" r="50" fill="${on ? lc : "var(--card-background-color, #fff)"}" stroke="rgba(52,58,64,.3)" stroke-width="1.5"/>
+          <text x="${C}" y="${C - 4}" font-size="15" font-weight="700" text-anchor="middle" fill="${on ? "#fff" : "var(--primary-text-color)"}">${esc(l.short || name)}</text>
+          <text class="pct" x="${C}" y="${C + 16}" font-size="13" text-anchor="middle" fill="${on ? "#fff" : "var(--secondary-text-color)"}">${!st || st.state === "unavailable" ? "Unavailable" : on ? pct + "%" : "Off"}</text></g>
+      </svg>${fx ? `<div class="pills">${fx}</div>` : ""}`;
+    const svg = box.querySelector("svg"), lvl = box.querySelector(".lvl"), knob = box.querySelector(".knob"), pctEl = box.querySelector(".pct");
+    // tap outside the controls closes the menu
+    box.addEventListener("click", e => { if (e.target === box) { this._open = null; this._render(); } });
+    box.querySelector(".hub").addEventListener("click", () => h.callService("light", on ? "turn_off" : "turn_on", { entity_id: l.entity }));
+    box.querySelectorAll(".petal").forEach(g => g.addEventListener("click", () =>
+      h.callService("light", "turn_on", { entity_id: l.entity, ...this._c.palette[g.dataset.c] })));
+    box.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () =>
+      h.callService("light", "turn_on", { entity_id: l.entity, effect: b.dataset.e })));
+    // dimming: press on the arc band and drag around it
+    const local = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 260 - C, (e.clientY - r.top) / r.height * 260 - C]; };
+    const toPct = (dx, dy) => { let d = Math.atan2(dx, -dy) * 180 / Math.PI; if (d > 135 + 22) d = A0; else if (d > 135) d = 135; return Math.max(1, Math.min(100, Math.round((d - A0) / SPAN * 100))); };
+    let drag = null, val = pct;
+    const show = v => { lvl.setAttribute("d", arc(A0, A0 + SPAN * v / 100, RA)); const [x, y] = pt(A0 + SPAN * v / 100, RA); knob.setAttribute("cx", x.toFixed(1)); knob.setAttribute("cy", y.toFixed(1)); pctEl.textContent = v + "%"; };
+    svg.addEventListener("pointerdown", e => {
+      const [dx, dy] = local(e), dist = Math.hypot(dx, dy);
+      if (dist < RA - SW - 4 || dist > RA + SW + 4) return;
+      drag = e.pointerId; this._dragging = true; try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      val = toPct(dx, dy); show(val); e.preventDefault();
+    });
+    svg.addEventListener("pointermove", e => { if (drag !== e.pointerId) return; const [dx, dy] = local(e); val = toPct(dx, dy); show(val); });
+    const end = e => {
+      if (drag !== e.pointerId) return;
+      drag = null; this._dragging = false;
+      if (e.type === "pointercancel") { this._render(); return; }
+      h.callService("light", "turn_on", { entity_id: l.entity, brightness_pct: val });
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
     return box;
   }
 
