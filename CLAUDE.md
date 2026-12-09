@@ -59,6 +59,7 @@ The brand CSS (type, cream tiles, warm dialogs) and the `corujeira:<name>` icon 
 ### Lamps (per-lamp colour)
 
 - `corujeira-lamps-card`: one block per lamp. Top strip is the dimmer (tap icon to switch), then one-tap colour swatches, then optional effect pills. Replaced the Yurt pop-up's pendant tile grid and the Dial Lamp's 230-item effect dropdown on 8 Dec 2026 (Eska: colours should be one tap, far fewer features).
+- Plan mode (`plan:` with lamp `x`/`y`, 9 Dec 2026): a floor plan of the Yurt and the Perch (outlines from the site map in acorujeira/app, map metres), lamp dots in their live colour; tap a dot to show only that lamp's controls below. `presets` + `preset_script` add a row of preset buttons that run the script with `{ preset }`. The Yurt presets live in `script.yurt_preset` in HA (one dict, edited by Claude on request).
 - Swatches call `light.turn_on` directly (not `script.apply_zone_colour`) so `automation.yurt_manual_lamp_changes` sees a user call and updates the lamp's effect base. PALETTE must match the script's palette.
 
 ### Air

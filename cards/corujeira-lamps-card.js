@@ -7,8 +7,17 @@
      title: optional heading inside the card
      colors: palette names shown on every lamp, in order (default: all of PALETTE)
      palette: override or extend PALETTE, e.g. { Amber: { hs_color: [34, 100] } }
+     presets: [names]                 (buttons on top; each runs preset_script with { preset: name })
+     preset_script: script.x          (required with presets)
+     preset_colors: { name: css }     (button tint per preset)
+     plan:                            (optional floor plan; then only the tapped lamp's controls show)
+       viewbox: "x y w h"             (in the same units as the shapes and lamp x/y)
+       shapes: [{ d, fill, stroke, label, lx, ly }]   (SVG paths, e.g. building outlines)
+       lines: "d"                     (thin dashed detail, e.g. rafters)
+       dot: 0.3                       (lamp dot radius)
      lamps: list of
        entity: light.x                  (required)
+       x, y                             (position on the plan)
        name, icon                       (defaults from the entity)
        colors: false | [names]          (hide swatches, or a different set for this lamp)
        effects: [names]                 (effect pills; names as the light's effect_list spells them)
@@ -81,6 +90,13 @@ class CorujeiraLampsCard extends HTMLElement {
         .pill { height:28px; padding:0 11px; border-radius:999px; border:1.5px solid rgba(52,58,64,.22); background:transparent;
           color:var(--primary-text-color); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; -webkit-tap-highlight-color:transparent; }
         .pill.sel { background:var(--lc); border-color:transparent; color:#fff; }
+        .presets { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; padding:6px 0 4px; }
+        .preset { height:40px; border-radius:12px; border:none; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer;
+          background:var(--pc, rgba(168,102,47,.14)); color:var(--primary-text-color); -webkit-tap-highlight-color:transparent; }
+        .preset:active { transform:scale(.97); }
+        .plan { display:block; width:100%; margin:4px 0 2px; touch-action:manipulation; }
+        .plan .dot { cursor:pointer; }
+        .plan text { font-family:inherit; pointer-events:none; }
       </style>
       <ha-card>${c.title ? `<div class="title">${esc(c.title)}</div>` : ""}<div class="lamps"></div></ha-card>`;
     this._built = true;
@@ -100,7 +116,22 @@ class CorujeiraLampsCard extends HTMLElement {
     if (this._dragging) return; // don't rebuild under a finger
     const h = this._hass, wrap = this.shadowRoot.querySelector(".lamps");
     wrap.innerHTML = "";
-    this._c.lamps.forEach(l => {
+    const c = this._c;
+    if (c.presets && c.preset_script) {
+      const row = document.createElement("div");
+      row.className = "presets";
+      row.innerHTML = c.presets.map(n => `<button class="preset" data-p="${esc(n)}"${(c.preset_colors || {})[n] ? ` style="--pc:${esc(c.preset_colors[n])}"` : ""}>${esc(n)}</button>`).join("");
+      row.querySelectorAll(".preset").forEach(b => b.addEventListener("click", () =>
+        h.callService("script", c.preset_script.replace(/^script\./, ""), { preset: b.dataset.p })));
+      wrap.appendChild(row);
+    }
+    let lamps = c.lamps;
+    if (c.plan) {
+      if (!lamps.find(l => l.entity === this._sel)) this._sel = lamps[0].entity;
+      wrap.appendChild(this._plan());
+      lamps = lamps.filter(l => l.entity === this._sel);
+    }
+    lamps.forEach(l => {
       const st = h.states[l.entity];
       const on = st && st.state === "on";
       const a = (st && st.attributes) || {};
@@ -124,6 +155,29 @@ class CorujeiraLampsCard extends HTMLElement {
       this._wire(box, l, on, pct);
       wrap.appendChild(box);
     });
+  }
+
+  _plan() {
+    const p = this._c.plan, h = this._hass, r = p.dot || 0.3;
+    const [, , vw] = String(p.viewbox).split(/\s+/).map(Number);
+    const fs = (vw || 10) / 30;
+    const shapes = (p.shapes || []).map(sh => `<path d="${esc(sh.d)}" fill="${esc(sh.fill || "rgba(52,58,64,.05)")}" stroke="${esc(sh.stroke || "rgba(52,58,64,.45)")}" stroke-width="${fs / 6}"/>` +
+      (sh.label ? `<text x="${sh.lx}" y="${sh.ly}" font-size="${fs * 1.1}" text-anchor="middle" fill="var(--secondary-text-color)">${esc(sh.label)}</text>` : "")).join("");
+    const lines = p.lines ? `<path d="${esc(p.lines)}" fill="none" stroke="rgba(52,58,64,.25)" stroke-width="${fs / 12}" stroke-dasharray="${fs / 3} ${fs / 4}"/>` : "";
+    const dots = this._c.lamps.filter(l => l.x != null && l.y != null).map(l => {
+      const st = h.states[l.entity], a = (st && st.attributes) || {}, on = st && st.state === "on";
+      const fill = on && Array.isArray(a.rgb_color) ? `rgb(${a.rgb_color.join(",")})` : "var(--card-background-color, #fff)";
+      const glow = on ? `<circle cx="${l.x}" cy="${l.y}" r="${r * (1.6 + (a.brightness || 255) / 255)}" fill="${fill}" opacity=".28"/>` : "";
+      const sel = l.entity === this._sel;
+      const name = l.short || l.name || a.friendly_name || l.entity;
+      return `<g class="dot" data-e="${esc(l.entity)}">${glow}<circle cx="${l.x}" cy="${l.y}" r="${r * 2.2}" fill="transparent"/>
+        <circle cx="${l.x}" cy="${l.y}" r="${r}" fill="${fill}" stroke="${sel ? "var(--primary-text-color, #343A40)" : "rgba(52,58,64,.55)"}" stroke-width="${sel ? fs / 3.5 : fs / 8}"${!st || st.state === "unavailable" ? ' stroke-dasharray="0.08 0.08"' : ""}/>
+        <text x="${l.x}" y="${+l.y + r + fs * 1.15}" font-size="${fs}" text-anchor="middle" fill="var(--primary-text-color)" font-weight="${sel ? 700 : 400}">${esc(name)}</text></g>`;
+    }).join("");
+    const box = document.createElement("div");
+    box.innerHTML = `<svg class="plan" viewBox="${esc(p.viewbox)}" role="img" aria-label="Lamp plan">${shapes}${lines}${dots}</svg>`;
+    box.querySelectorAll(".dot").forEach(g => g.addEventListener("click", () => { this._sel = g.dataset.e; this._render(); }));
+    return box;
   }
 
   _wire(box, l, on, pct) {
