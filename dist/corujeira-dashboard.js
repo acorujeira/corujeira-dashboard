@@ -1,6 +1,6 @@
-/* A Corujeira dashboard cards v1.34.0. Built from cards/ by scripts/build.mjs; edit the files in cards/, not this one.
+/* A Corujeira dashboard cards v1.34.1. Built from cards/ by scripts/build.mjs; edit the files in cards/, not this one.
    Contains: corujeira-air-card, corujeira-fire-card, corujeira-flow-card, corujeira-forecast-card, corujeira-hoot-card, corujeira-lamps-card, corujeira-meteogram-card, corujeira-mirror-strategy, corujeira-silo-card, corujeira-since-card, corujeira-span-card, corujeira-zones-card. */
-console.info("%c A CORUJEIRA %c dashboard cards v1.34.0 ", "background:#2E8B57;color:#fff;font-weight:700", "background:#E8E2D6;color:#343A40");
+console.info("%c A CORUJEIRA %c dashboard cards v1.34.1 ", "background:#2E8B57;color:#fff;font-weight:700", "background:#E8E2D6;color:#343A40");
 
 // ---- corujeira-air-card.js
 /* A Corujeira air card: indoor air as one verdict in plain words. Data only, no advice (Eska, 24 Nov 2026: too hand-holdy).
@@ -1246,6 +1246,8 @@ if (!window.customCards.find(c => c.type === "corujeira-hoot-card"))
        shapes: [{ d, fill, stroke, label, lx, ly }]   (SVG paths, e.g. building outlines)
        lines: "d"                     (thin dashed detail, e.g. rafters)
        dot: 0.3                       (lamp dot radius)
+       label_font: "Lora, serif"      (font for shape labels; default the card's)
+       label_caps: true               (shape labels uppercase and widely spaced)
      lamps: list of
        entity: light.x                  (required)
        x, y                             (position on the plan)
@@ -1318,12 +1320,13 @@ class CorujeiraLampsCard extends HTMLElement {
           box-shadow:inset 0 0 0 1px rgba(52,58,64,.18); -webkit-tap-highlight-color:transparent; }
         .sw.sel { box-shadow:0 0 0 2px var(--card-background-color, #fff), 0 0 0 4px var(--primary-text-color, #343A40); }
         .pills { display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 0 48px; }
-        .pill { height:28px; padding:0 11px; border-radius:999px; border:1.5px solid rgba(52,58,64,.22); background:transparent;
-          color:var(--primary-text-color); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+        .pill { height:28px; padding:0 11px; border-radius:999px; border:1.5px solid var(--ha-card-border-color, rgba(52,58,64,.22)); background:transparent;
+          color:var(--primary-text-color); font:inherit; font-size:12.5px; font-weight:400; letter-spacing:.03em; cursor:pointer; -webkit-tap-highlight-color:transparent; }
         .pill.sel { background:var(--lc); border-color:transparent; color:#fff; }
-        .presets { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; padding:6px 0 4px; }
-        .preset { height:40px; border-radius:12px; border:none; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer;
-          background:var(--pc, rgba(168,102,47,.14)); color:var(--primary-text-color); -webkit-tap-highlight-color:transparent; }
+        .presets { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; padding:8px 0 4px; }
+        .preset { height:38px; border-radius:999px; border:1.5px solid var(--ha-card-border-color, rgba(84,98,108,.45)); font:inherit;
+          font-size:13.5px; font-weight:400; letter-spacing:.04em; cursor:pointer; color:var(--primary-text-color);
+          background:var(--pc, rgba(168,102,47,.14)); -webkit-tap-highlight-color:transparent; }
         .preset:active { transform:scale(.97); }
         .plan { display:block; width:100%; margin:4px 0 2px; touch-action:manipulation; }
         .plan .dot { cursor:pointer; }
@@ -1400,7 +1403,7 @@ class CorujeiraLampsCard extends HTMLElement {
     const [, , vw] = String(p.viewbox).split(/\s+/).map(Number);
     const fs = (vw || 10) / 30;
     const shapes = (p.shapes || []).map(sh => `<path d="${esc(sh.d)}" fill="${esc(sh.fill || "rgba(52,58,64,.05)")}" stroke="${esc(sh.stroke || "rgba(52,58,64,.45)")}" stroke-width="${fs / 6}"/>` +
-      (sh.label ? `<text x="${sh.lx}" y="${sh.ly}" font-size="${fs * 1.1}" text-anchor="middle" fill="var(--secondary-text-color)">${esc(sh.label)}</text>` : "")).join("");
+      (sh.label ? `<text x="${sh.lx}" y="${sh.ly}" font-size="${fs * (p.label_caps ? 0.85 : 1.1)}" text-anchor="middle" fill="var(--secondary-text-color)"${p.label_font ? ` font-family="${esc(p.label_font)}"` : ""}${p.label_caps ? ` letter-spacing="${fs * 0.3}"` : ""}>${esc(p.label_caps ? String(sh.label).toUpperCase() : sh.label)}</text>` : "")).join("");
     const lines = p.lines ? `<path d="${esc(p.lines)}" fill="none" stroke="rgba(52,58,64,.25)" stroke-width="${fs / 12}" stroke-dasharray="${fs / 3} ${fs / 4}"/>` : "";
     const dots = this._c.lamps.filter(l => l.x != null && l.y != null).map(l => {
       const st = h.states[l.entity], a = (st && st.attributes) || {}, on = st && st.state === "on";
